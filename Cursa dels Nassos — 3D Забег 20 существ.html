@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cursa dels Nassos 3D — Забег 20 существ (31 декабря, Барселона)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #1e293b;
+    }
+
+    .glass-panel {
+      background: rgba(255, 250, 240, 0.92);
+      backdrop-filter: blur(10px);
+      border: 3px solid #0f172a;
+      box-shadow: 0 5px 0 #0f172a;
+    }
+
+    .game-btn {
+      border: 3px solid #0f172a;
+      box-shadow: 0 4px 0 #0f172a;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+    }
+
+    .game-btn:active, .game-btn.pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0f172a;
+    }
+
+    #sceneMount {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      touch-action: none;
+    }
+
+    #sceneMount canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between overflow-hidden bg-gradient-to-b from-amber-200 via-orange-100 to-sky-200">
+  <!-- Верхний HUD -->
+  <header class="w-full max-w-7xl mx-auto px-2 sm:px-4 pt-2 pb-1 z-20 flex flex-col gap-1.5">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-2 text-slate-900">
+        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+        <span class="text-xs sm:text-sm font-black">31 DIC · BARCELONA</span>
+        <span class="hidden md:inline text-xs font-bold text-slate-500">Cursa dels Nassos 3D</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <div id="hudRank" class="glass-panel rounded-2xl px-3 py-1 text-xs sm:text-sm font-black text-slate-900">
+          Место: 12 / 20
+        </div>
+        <div id="hudDist" class="glass-panel rounded-2xl px-3 py-1 text-xs sm:text-sm font-black text-amber-800">
+          0 / 900 м
+        </div>
+        <div id="hudTime" class="glass-panel rounded-2xl px-3 py-1 text-xs sm:text-sm font-black text-rose-600">
+          00:55
+        </div>
+        <button id="soundBtn" type="button" class="game-btn rounded-2xl bg-amber-300 px-2.5 py-1 text-xs sm:text-sm font-black text-slate-900">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- Шкала выносливости и состояния -->
+    <div class="flex items-center gap-2">
+      <div class="flex-1 h-4 glass-panel rounded-full p-0.5 overflow-hidden">
+        <div id="staminaBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-[width] duration-75" style="width: 100%"></div>
+      </div>
+      <div id="fatigueTag" class="glass-panel rounded-full px-3 py-0.5 text-[11px] font-black text-rose-600 opacity-0 transition-opacity">
+        ОТДЫШКА!
+      </div>
+      <div id="draftTag" class="glass-panel rounded-full px-3 py-0.5 text-[11px] font-black text-emerald-700 opacity-0 transition-opacity">
+        СЛИПСТРИМ ⚡
+      </div>
+    </div>
+  </header>
+
+  <!-- 3D сцена -->
+  <main class="relative flex-1 w-full max-w-7xl mx-auto px-2 sm:px-4 py-1 min-h-0">
+    <div class="relative w-full h-full rounded-3xl overflow-hidden border-[3px] border-slate-900 shadow-[0_8px_0_#0f172a] bg-sky-200">
+      <div id="sceneMount"></div>
+
+      <!-- Мини-тост событий -->
+      <div id="toastBanner" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-2xl px-4 py-1.5 text-xs sm:text-sm font-black text-slate-900 opacity-0 transition-opacity duration-200">
+      </div>
+
+      <!-- Экран выбора героя из 6 главных существ -->
+      <div id="startOverlay" class="absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-5 bg-slate-900/45 backdrop-blur-[3px]">
+        <div class="glass-panel rounded-3xl w-full max-w-4xl p-4 sm:p-6 max-h-full overflow-y-auto">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <div class="text-xs font-black uppercase tracking-wider text-rose-600">31 декабря · Набережная Барселоны · Только бег</div>
+              <h1 class="text-xl sm:text-3xl font-black text-slate-900">Cursa dels Nassos 3D: 20 существ</h1>
+            </div>
+            <div class="px-3 py-1 rounded-full bg-amber-300 border-2 border-slate-900 text-xs font-black text-slate-900">
+              Без клонов и велосипедов
+            </div>
+          </div>
+
+          <p class="text-xs sm:text-sm font-semibold text-slate-700 mb-3">
+            На трассе <strong>20 разных бегунов</strong>: 6 главных героев испанского/каталонского фольклора с маркерами и ролями + 14 уникальных костюмированных участников. Спринт сжигает выносливость, волны темпа рвут группу, а барьеры и лужи сбивают ритм.
+          </p>
+
+          <div id="heroGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4"></div>
+
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="text-[11px] sm:text-xs font-bold text-slate-700">
+              <span class="font-black text-slate-900">WASD / Стрелки</span> — бег и маневр ·
+              <span class="font-black text-slate-900">Space / Shift</span> — спринт ·
+              <span class="font-black text-slate-900">Мышь</span> — обзор камеры
+            </div>
+            <button id="startRaceBtn" type="button" class="game-btn w-full sm:w-auto rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-black text-base sm:text-lg px-8 py-3">
+              На старт забега!
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Экран финиша и подиума -->
+      <div id="finishOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-5 bg-slate-900/55 backdrop-blur-[3px]">
+        <div class="glass-panel rounded-3xl w-full max-w-xl p-4 sm:p-6 text-center max-h-full overflow-y-auto">
+          <div id="finishBadge" class="inline-block px-3 py-1 rounded-full text-xs font-black border-2 border-slate-900 bg-amber-300 text-slate-900 mb-2">
+            ФИНИШ
+          </div>
+          <h2 id="finishTitle" class="text-2xl sm:text-3xl font-black text-slate-900 mb-1"></h2>
+          <p id="finishSubtitle" class="text-xs sm:text-sm font-bold text-slate-600 mb-4"></p>
+
+          <div id="podiumList" class="space-y-1.5 text-left mb-5"></div>
+
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button id="rematchBtn" type="button" class="game-btn rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-900 font-black px-6 py-3">
+              Мгновенный реванш
+            </button>
+            <button id="pickHeroBtn" type="button" class="game-btn rounded-2xl bg-sky-200 hover:bg-sky-100 text-slate-900 font-black px-5 py-3">
+              Сменить героя
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Нижняя панель управления -->
+  <footer class="w-full max-w-7xl mx-auto px-2 sm:px-4 pt-1 pb-2.5 z-20 flex items-center justify-between gap-2">
+    <div class="grid grid-cols-3 gap-1.5 w-36 sm:w-44">
+      <div></div>
+      <button id="ctlUp" type="button" class="game-btn rounded-xl bg-white py-2 text-xs sm:text-sm font-black text-slate-900">▲</button>
+      <div></div>
+      <button id="ctlLeft" type="button" class="game-btn rounded-xl bg-white py-2 text-xs sm:text-sm font-black text-slate-900">◀</button>
+      <button id="ctlDown" type="button" class="game-btn rounded-xl bg-white py-2 text-xs sm:text-sm font-black text-slate-900">▼</button>
+      <button id="ctlRight" type="button" class="game-btn rounded-xl bg-white py-2 text-xs sm:text-sm font-black text-slate-900">▶</button>
+    </div>
+
+    <button id="ctlSprint" type="button" class="game-btn rounded-2xl bg-rose-500 text-white font-black px-6 sm:px-10 py-3.5 text-sm sm:text-base">
+      ⚡ СПРИНТ
+    </button>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. ДАННЫЕ 20 УНИКАЛЬНЫХ БЕГУНОВ (6 ГЛАВНЫХ + 14 КОСТЮМИРОВАННЫХ)
+      // =========================================================================
+      const RACE_LENGTH = 900; // метров
+      const RACE_DURATION = 55; // секунд
+      const TRACK_HALF_WIDTH = 13.5; // ширина трассы в 3D-единицах
+
+      const FEATURED_HEROES = [
+        {
+          id: 'caga_tio',
+          name: 'Caga Tió',
+          role: 'Тяжёлый танк',
+          desc: 'Каталонское полено в barretina и пледе. Продавливает толпу, но медленнее разгоняется.',
+          featured: true,
+          head: 'log_hat',
+          torso: 'blanket',
+          prop: 'stick',
+          palette: { body: 0x7c4a24, accent: 0xdc2626, trim: 0xfef08a, skin: 0x9a5b2c },
+          baseSpeed: 16.4,
+          staminaDrain: 24,
+          mass: 2.35,
+          stride: 7.2,
+          waveAmp: 1.4,
+          waveFreq: 0.45
+        },
+        {
+          id: 'home_nassos',
+          name: 'Home dels Nassos',
+          role: 'Лидер темпа',
+          desc: 'Дух 31 декабря с большими носами. Держит ровный высокий темп и сильный слипстрим.',
+          featured: true,
+          head: 'nassos',
+          torso: 'coat',
+          prop: 'flag',
+          palette: { body: 0xea580c, accent: 0xfacc15, trim: 0xfef3c7, skin: 0xfdba74 },
+          baseSpeed: 17.5,
+          staminaDrain: 26,
+          mass: 1.15,
+          stride: 10.6,
+          waveAmp: 1.1,
+          waveFreq: 0.65
+        },
+        {
+          id: 'cucafera',
+          name: 'Cucafera',
+          role: 'Волновой хищник',
+          desc: 'Дракончик из каталонского бестиария. То проседает, то рвёт волнами на виражах.',
+          featured: true,
+          head: 'dragon',
+          torso: 'armor',
+          prop: 'tail_crest',
+          palette: { body: 0x0d9488, accent: 0xf59e0b, trim: 0x99f6e4, skin: 0x14b8a6 },
+          baseSpeed: 17.2,
+          staminaDrain: 28,
+          mass: 1.35,
+          stride: 10.2,
+          waveAmp: 2.7,
+          waveFreq: 0.95
+        },
+        {
+          id: 'gegant',
+          name: 'Gegant',
+          role: 'Широкий шаг',
+          desc: 'Фигура каталонских гигантов. Мощный на прямых, но теряет ритм на узких обходах.',
+          featured: true,
+          head: 'crown',
+          torso: 'tunic',
+          prop: 'staff',
+          palette: { body: 0x4f46e5, accent: 0xfde047, trim: 0xf8fafc, skin: 0xfed7aa },
+          baseSpeed: 17.3,
+          staminaDrain: 25,
+          mass: 1.75,
+          stride: 8.6,
+          waveAmp: 1.6,
+          waveFreq: 0.52
+        },
+        {
+          id: 'coco',
+          name: 'Coco',
+          role: 'Спринтер-риск',
+          desc: 'Ночное пугало в тыквенной маске. Резкие рывки, но быстро уходит в отдышку.',
+          featured: true,
+          head: 'pumpkin_mask',
+          torso: 'cape',
+          prop: 'lantern',
+          palette: { body: 0x334155, accent: 0xf97316, trim: 0xfef08a, skin: 0xe2e8f0 },
+          baseSpeed: 17.6,
+          staminaDrain: 35,
+          mass: 0.95,
+          stride: 11.4,
+          waveAmp: 2.4,
+          waveFreq: 1.15
+        },
+        {
+          id: 'basajaun',
+          name: 'Basajaun',
+          role: 'Лесной марафонец',
+          desc: 'Дух севера Испании в мохнатой накидке. Выносливый во второй половине забега.',
+          featured: true,
+          head: 'antlers',
+          torso: 'fur',
+          prop: 'club',
+          palette: { body: 0x166534, accent: 0xa3e635, trim: 0xd9f99d, skin: 0xd6d3d1 },
+          baseSpeed: 17.1,
+          staminaDrain: 19,
+          mass: 1.65,
+          stride: 9.4,
+          waveAmp: 1.3,
+          waveFreq: 0.58
+        }
+      ];
+
+      const EXTRA_RUNNERS = [
+        { id: 'diable', name: 'Diable', head: 'horns', torso: 'cape', prop: 'torch', palette: { body: 0xb91c1c, accent: 0xfbbf24, trim: 0xfef2f2, skin: 0xf87171 }, baseSpeed: 17.0, mass: 1.1, stride: 10.5 },
+        { id: 'capgros', name: 'Capgròs', head: 'big_head', torso: 'vest', prop: 'ribbon', palette: { body: 0x2563eb, accent: 0xf43f5e, trim: 0xffffff, skin: 0xfde68a }, baseSpeed: 16.5, mass: 1.45, stride: 9.1 },
+        { id: 'drac', name: 'Drac', head: 'dragon', torso: 'cape', prop: 'tail_crest', palette: { body: 0x15803d, accent: 0xef4444, trim: 0xfde047, skin: 0x4ade80 }, baseSpeed: 17.3, mass: 1.3, stride: 10.1 },
+        { id: 'bruixa_mar', name: 'Bruixa del mar', head: 'hat_wave', torso: 'cape', prop: 'fan', palette: { body: 0x0284c7, accent: 0x67e8f9, trim: 0xf0f9ff, skin: 0xfed7aa }, baseSpeed: 16.8, mass: 0.9, stride: 10.9 },
+        { id: 'nana', name: 'Nana', head: 'bonnet', torso: 'tunic', prop: 'basket', palette: { body: 0xdb2777, accent: 0xfde047, trim: 0xfce7f3, skin: 0xffedd5 }, baseSpeed: 16.2, mass: 0.95, stride: 9.8 },
+        { id: 'fada', name: 'Fada', head: 'tiara', torso: 'cape', prop: 'wand', palette: { body: 0x9333ea, accent: 0xf472b6, trim: 0xfaf5ff, skin: 0xffedd5 }, baseSpeed: 16.9, mass: 0.82, stride: 11.2 },
+        { id: 'roure', name: 'Roure', head: 'leaves', torso: 'fur', prop: 'branch', palette: { body: 0x57534e, accent: 0x22c55e, trim: 0xd6d3d1, skin: 0xa8a29e }, baseSpeed: 16.3, mass: 1.9, stride: 8.3 },
+        { id: 'sargantana', name: 'Sargantana', head: 'crest', torso: 'vest', prop: 'mosaic', palette: { body: 0x06b6d4, accent: 0xeab308, trim: 0xec4899, skin: 0x22d3ee }, baseSpeed: 17.4, mass: 0.85, stride: 11.6 },
+        { id: 'traginer', name: 'Traginer', head: 'beret', torso: 'vest', prop: 'sack', palette: { body: 0x78350f, accent: 0xf59e0b, trim: 0xfef3c7, skin: 0xfdba74 }, baseSpeed: 16.6, mass: 1.5, stride: 9.2 },
+        { id: 'mariner', name: 'Mariner', head: 'cap', torso: 'coat', prop: 'oar', palette: { body: 0x1e3a8a, accent: 0xef4444, trim: 0xffffff, skin: 0xfed7aa }, baseSpeed: 16.9, mass: 1.25, stride: 10.0 },
+        { id: 'casteller', name: 'Casteller', head: 'bandana', torso: 'tunic', prop: 'sash', palette: { body: 0xdc2626, accent: 0xfef08a, trim: 0x1e293b, skin: 0xfdba74 }, baseSpeed: 17.2, mass: 1.35, stride: 10.4 },
+        { id: 'correfoc', name: 'Correfoc', head: 'horns', torso: 'armor', prop: 'torch', palette: { body: 0x9a3412, accent: 0xfacc15, trim: 0xfb923c, skin: 0xf97316 }, baseSpeed: 17.1, mass: 1.2, stride: 10.7 },
+        { id: 'bastonera', name: 'Bastonera', head: 'ribbon_hat', torso: 'tunic', prop: 'staff', palette: { body: 0xbe185d, accent: 0x38bdf8, trim: 0xfef08a, skin: 0xffedd5 }, baseSpeed: 16.7, mass: 0.92, stride: 10.6 },
+        { id: 'pastoret', name: 'Pastoret', head: 'straw', torso: 'blanket', prop: 'crook', palette: { body: 0x65a30d, accent: 0xfef3c7, trim: 0x78350f, skin: 0xfed7aa }, baseSpeed: 16.4, mass: 1.15, stride: 9.6 }
+      ];
+
+      // =========================================================================
+      // 2. АУДИО (WEB AUDIO API)
+      // =========================================================================
+      const sound = {
+        ctx: null,
+        muted: false,
+        ensure() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) this.ctx = new Ctx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+          return this.ctx;
+        },
+        beep(freq, dur, type = 'triangle', vol = 0.06) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, ctx.currentTime);
+          g.gain.setValueAtTime(vol, ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+          o.connect(g);
+          g.connect(ctx.destination);
+          o.start();
+          o.stop(ctx.currentTime + dur);
+        }
+      };
+
+      // =========================================================================
+      // 3. DOM И СОСТОЯНИЕ
+      // =========================================================================
+      const mount = document.getElementById('sceneMount');
+      const heroGrid = document.getElementById('heroGrid');
+      const startOverlay = document.getElementById('startOverlay');
+      const finishOverlay = document.getElementById('finishOverlay');
+      const startRaceBtn = document.getElementById('startRaceBtn');
+      const rematchBtn = document.getElementById('rematchBtn');
+      const pickHeroBtn = document.getElementById('pickHeroBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const hudRank = document.getElementById('hudRank');
+      const hudDist = document.getElementById('hudDist');
+      const hudTime = document.getElementById('hudTime');
+      const staminaBar = document.getElementById('staminaBar');
+      const fatigueTag = document.getElementById('fatigueTag');
+      const draftTag = document.getElementById('draftTag');
+      const toastBanner = document.getElementById('toastBanner');
+      const finishBadge = document.getElementById('finishBadge');
+      const finishTitle = document.getElementById('finishTitle');
+      const finishSubtitle = document.getElementById('finishSubtitle');
+      const podiumList = document.getElementById('podiumList');
+
+      let selectedHeroId = 'home_nassos';
+      let gameState = 'menu'; // menu | racing | finished
+      let raceClock = RACE_DURATION;
+      let worldTime = 0;
+      let toastTimer = 0;
+
+      const input = { up: false, down: false, left: false, right: false, sprint: false };
+      let camYawOffset = 0;
+      let isDraggingCam = false;
+      let lastPointerX = 0;
+
+      // =========================================================================
+      // 4. THREE.JS СЦЕНА БАРСЕЛОНЫ
+      // =========================================================================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xfbd38d);
+      scene.fog = new THREE.FogExp2(0xfde68a, 0.0042);
+
+      const camera = new THREE.PerspectiveCamera(56, 16 / 9, 0.5, 420);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      mount.appendChild(renderer.domElement);
+
+      function resizeRenderer() {
+        const w = mount.clientWidth || 800;
+        const h = mount.clientHeight || 450;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+      window.addEventListener('resize', resizeRenderer);
+      resizeRenderer();
+
+      // Тёплое вечернее освещение 31 декабря
+      const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x78350f, 0.9);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xffedd5, 1.25);
+      sunLight.position.set(45, 70, 35);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 220;
+      const d = 55;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+      scene.add(sunLight.target);
+
+      // Трасса, море и набережная
+      const trackGroup = new THREE.Group();
+      scene.add(trackGroup);
+
+      const roadGeo = new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2, RACE_LENGTH + 140);
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+      const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+      roadMesh.rotation.x = -Math.PI / 2;
+      roadMesh.position.set(0, 0, (RACE_LENGTH + 140) * 0.5 - 50);
+      roadMesh.receiveShadow = true;
+      trackGroup.add(roadMesh);
+
+      // Полосы разметки
+      const laneMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+      for (const lx of [-6.75, 0, 6.75]) {
+        for (let z = -10; z < RACE_LENGTH + 20; z += 18) {
+          const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 8), laneMat);
+          mark.rotation.x = -Math.PI / 2;
+          mark.position.set(lx, 0.03, z);
+          trackGroup.add(mark);
+        }
+      }
+
+      // Тротуары и Средиземное море справа
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 });
+      const leftWalk = new THREE.Mesh(new THREE.BoxGeometry(16, 0.6, RACE_LENGTH + 180), sideMat);
+      leftWalk.position.set(-TRACK_HALF_WIDTH - 8, 0.3, (RACE_LENGTH + 140) * 0.5 - 50);
+      leftWalk.receiveShadow = true;
+      trackGroup.add(leftWalk);
+
+      const rightWalk = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, RACE_LENGTH + 180), sideMat);
+      rightWalk.position.set(TRACK_HALF_WIDTH + 7, 0.3, (RACE_LENGTH + 140) * 0.5 - 50);
+      rightWalk.receiveShadow = true;
+      trackGroup.add(rightWalk);
+
+      const seaMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(240, RACE_LENGTH + 400),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.15 })
+      );
+      seaMesh.rotation.x = -Math.PI / 2;
+      seaMesh.position.set(TRACK_HALF_WIDTH + 132, -0.8, RACE_LENGTH * 0.5);
+      trackGroup.add(seaMesh);
+
+      // Пальмы и фонари вдоль набережной
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a });
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6 });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+      for (let z = -20; z <= RACE_LENGTH + 40; z += 36) {
+        // Пальма слева
+        const palm = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 11, 7), trunkMat);
+        trunk.position.y = 5.5;
+        trunk.castShadow = true;
+        palm.add(trunk);
+        for (let k = 0; k < 5; k++) {
+          const ang = (k / 5) * Math.PI * 2;
+          const frond = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.2, 4), leafMat);
+          frond.position.set(Math.cos(ang) * 2.1, 11.2, Math.sin(ang) * 2.1);
+          frond.rotation.z = -Math.cos(ang) * 1.1;
+          frond.rotation.x = Math.sin(ang) * 1.1;
+          palm.add(frond);
+        }
+        palm.position.set(-TRACK_HALF_WIDTH - 6.5, 0.5, z);
+        trackGroup.add(palm);
+
+        // Фонарь справа
+        const lamp = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 9.5, 6), poleMat);
+        pole.position.y = 4.75;
+        lamp.add(pole);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 8), bulbMat);
+        bulb.position.y = 9.7;
+        lamp.add(bulb);
+        lamp.position.set(TRACK_HALF_WIDTH + 2.2, 0.5, z);
+        trackGroup.add(lamp);
+      }
+
+      // Стартовая и финишная арки
+      function buildArch(zPos, colorHex) {
+        const g = new THREE.Group();
+        const pillarMat = new THREE.MeshStandardMaterial({ color: colorHex });
+        const leftP = new THREE.Mesh(new THREE.BoxGeometry(1.8, 12, 1.8), pillarMat);
+        leftP.position.set(-TRACK_HALF_WIDTH, 6, 0);
+        const rightP = new THREE.Mesh(new THREE.BoxGeometry(1.8, 12, 1.8), pillarMat);
+        rightP.position.set(TRACK_HALF_WIDTH, 6, 0);
+        const banner = new THREE.Mesh(
+          new THREE.BoxGeometry(TRACK_HALF_WIDTH * 2 + 2.2, 2.4, 1.4),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+        );
+        banner.position.set(0, 11.5, 0);
+        g.add(leftP, rightP, banner);
+        g.position.set(0, 0, zPos);
+        trackGroup.add(g);
+      }
+      buildArch(0, 0xef4444);
+      buildArch(RACE_LENGTH, 0x10b981);
+
+      // Препятствия (барьеры и лужи)
+      const obstacles = [];
+      const barrierGroup = new THREE.Group();
+      scene.add(barrierGroup);
+
+      function buildObstacles() {
+        while (barrierGroup.children.length) barrierGroup.remove(barrierGroup.children[0]);
+        obstacles.length = 0;
+
+        for (let z = 65; z < RACE_LENGTH - 35; z += 48) {
+          const isPuddle = Math.random() < 0.45;
+          const x = (Math.random() * 2 - 1) * (TRACK_HALF_WIDTH - 2.6);
+          if (isPuddle) {
+            const mesh = new THREE.Mesh(
+              new THREE.CylinderGeometry(3.2, 3.2, 0.08, 14),
+              new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, roughness: 0.1 })
+            );
+            mesh.position.set(x, 0.06, z);
+            barrierGroup.add(mesh);
+            obstacles.push({ x, z, r: 3.1, kind: 'puddle' });
+          } else {
+            const g = new THREE.Group();
+            const rail = new THREE.Mesh(
+              new THREE.BoxGeometry(5.6, 1.25, 0.55),
+              new THREE.MeshStandardMaterial({ color: 0xf97316 })
+            );
+            rail.position.y = 0.85;
+            rail.castShadow = true;
+            g.add(rail);
+            g.position.set(x, 0, z);
+            barrierGroup.add(g);
+            obstacles.push({ x, z, r: 2.8, kind: 'barrier' });
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. КОНСТРУКТОР 3D-МОДЕЛЕЙ ДЛЯ 20 РАЗНЫХ БЕГУНОВ
+      // =========================================================================
+      function createRunnerMesh(def) {
+        const root = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: def.palette.body, roughness: 0.7 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: def.palette.accent, roughness: 0.55 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: def.palette.trim, roughness: 0.6 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: def.palette.skin, roughness: 0.65 });
+
+        // Ноги (анимация чистого бега)
+        const legGeo = new THREE.BoxGeometry(0.65, 1.65, 0.65);
+        const leftLeg = new THREE.Mesh(legGeo, trimMat);
+        leftLeg.position.set(-0.55, 0.85, 0);
+        leftLeg.castShadow = true;
+        const rightLeg = new THREE.Mesh(legGeo, trimMat);
+        rightLeg.position.set(0.55, 0.85, 0);
+        rightLeg.castShadow = true;
+        root.add(leftLeg, rightLeg);
+
+        // Торс / накидка
+        const torsoScale = def.id === 'caga_tio' ? [2.5, 1.75, 2.2] : def.id === 'gegant' ? [1.75, 3.1, 1.35] : [1.6, 2.15, 1.15];
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(...torsoScale), bodyMat);
+        torso.position.y = 1.65 + torsoScale[1] * 0.42;
+        torso.castShadow = true;
+        root.add(torso);
+
+        if (def.torso === 'cape' || def.torso === 'blanket' || def.torso === 'fur') {
+          const cape = new THREE.Mesh(new THREE.BoxGeometry(torsoScale[0] + 0.45, torsoScale[1] * 0.85, 0.35), accentMat);
+          cape.position.set(0, torso.position.y - 0.1, -torsoScale[2] * 0.55);
+          root.add(cape);
+        }
+
+        // Руки
+        const armGeo = new THREE.BoxGeometry(0.45, 1.35, 0.45);
+        const leftArm = new THREE.Mesh(armGeo, skinMat);
+        leftArm.position.set(-torsoScale[0] * 0.62, torso.position.y + 0.25, 0);
+        const rightArm = new THREE.Mesh(armGeo, skinMat);
+        rightArm.position.set(torsoScale[0] * 0.62, torso.position.y + 0.25, 0);
+        root.add(leftArm, rightArm);
+
+        // Голова и уникальный головной убор / маска
+        const headY = torso.position.y + torsoScale[1] * 0.5 + 0.72;
+        const headRadius = def.head === 'big_head' ? 1.25 : 0.85;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(headRadius, 12, 12), skinMat);
+        head.position.y = headY;
+        head.castShadow = true;
+        root.add(head);
+
+        if (def.head === 'log_hat') {
+          const barretina = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.6, 8), accentMat);
+          barretina.position.set(0, headY + 1.0, -0.2);
+          barretina.rotation.x = -0.35;
+          root.add(barretina);
+        } else if (def.head === 'nassos') {
+          for (const nx of [-0.35, 0, 0.35]) {
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), accentMat);
+            nose.position.set(nx, headY - 0.05, headRadius + 0.12);
+            root.add(nose);
+          }
+        } else if (def.head === 'dragon') {
+          const snout = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 1.1), bodyMat);
+          snout.position.set(0, headY - 0.05, headRadius + 0.25);
+          root.add(snout);
+        } else if (def.head === 'crown') {
+          const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.8, 0.85, 6), accentMat);
+          crown.position.y = headY + 0.95;
+          root.add(crown);
+        } else if (def.head === 'pumpkin_mask') {
+          const mask = new THREE.Mesh(new THREE.SphereGeometry(1.02, 10, 10), accentMat);
+          mask.position.y = headY;
+          root.add(mask);
+        } else if (def.head === 'antlers' || def.head === 'horns') {
+          for (const side of [-1, 1]) {
+            const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.45, 6), accentMat);
+            horn.position.set(side * 0.65, headY + 1.05, 0);
+            horn.rotation.z = -side * 0.45;
+            root.add(horn);
+          }
+        } else {
+          const hat = new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.1, 7), accentMat);
+          hat.position.y = headY + 0.85;
+          root.add(hat);
+        }
+
+        // Реквизит
+        const propMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.4, 0.32), accentMat);
+        propMesh.position.set(torsoScale[0] * 0.72, torso.position.y + 0.4, 0.4);
+        root.add(propMesh);
+
+        // Маркер для 6 главных героев и игрока
+        let marker = null;
+        if (def.featured) {
+          marker = new THREE.Mesh(
+            new THREE.ConeGeometry(0.65, 1.3, 4),
+            new THREE.MeshBasicMaterial({ color: def.id === selectedHeroId ? 0xef4444 : 0xfacc15 })
+          );
+          marker.rotation.x = Math.PI;
+          marker.position.y = headY + (def.isPlayer ? 2.8 : 2.1);
+          root.add(marker);
+        }
+
+        return { root, leftLeg, rightLeg, leftArm, rightArm, marker };
+      }
+
+      // =========================================================================
+      // 6. ИГРОВОЙ МИР И ФИЗИКА (УСТАЛОСТЬ, ВОЛНЫ ТЕМПА, СЛИПСТРИМ)
+      // =========================================================================
+      let runners = [];
+      const runnerGroup = new THREE.Group();
+      scene.add(runnerGroup);
+
+      function buildRoster() {
+        while (runnerGroup.children.length) runnerGroup.remove(runnerGroup.children[0]);
+        runners = [];
+
+        const combined = [
+          ...FEATURED_HEROES.map(h => ({ ...h, isPlayer: h.id === selectedHeroId })),
+          ...EXTRA_RUNNERS.map(e => ({
+            ...e,
+            featured: false,
+            isPlayer: false,
+            staminaDrain: 26,
+            waveAmp: 1.5 + Math.random() * 1.3,
+            waveFreq: 0.48 + Math.random() * 0.55
+          }))
+        ];
+
+        combined.forEach((def, idx) => {
+          const rig = createRunnerMesh(def);
+          runnerGroup.add(rig.root);
+
+          const col = idx % 4;
+          const row = Math.floor(idx / 4);
+          runners.push({
+            ...def,
+            rig,
+            x: (col - 1.5) * 6.4,
+            z: 8 - row * 4.4,
+            vx: 0,
+            vz: 0,
+            stamina: 100,
+            exhausted: false,
+            stumble: 0,
+            phase: Math.random() * Math.PI * 2,
+            wavePhase: Math.random() * Math.PI * 2,
+            drafting: false,
+            finished: false,
+            finishTime: null
+          });
+        });
+      }
+
+      function showToast(text) {
+        toastBanner.textContent = text;
+        toastBanner.style.opacity = '1';
+        toastTimer = 2.0;
+      }
+
+      function renderHeroGrid() {
+        heroGrid.innerHTML = FEATURED_HEROES.map(h => {
+          const active = h.id === selectedHeroId;
+          const hex = `#${h.palette.accent.toString(16).padStart(6, '0')}`;
+          return `
+            <button type="button" data-hero="${h.id}" class="text-left rounded-2xl p-3 border-[3px] border-slate-900 transition ${
+              active ? 'bg-amber-200 shadow-[0_4px_0_#0f172a] -translate-y-0.5' : 'bg-white hover:bg-amber-50'
+            }">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="font-black text-slate-900 text-sm">${h.name}</span>
+                <span class="text-[10px] font-black px-2 py-0.5 rounded-full border border-slate-900 text-slate-900" style="background:${hex}">${h.role}</span>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-600 leading-snug">${h.desc}</p>
+            </button>
+          `;
+        }).join('');
+
+        heroGrid.querySelectorAll('button[data-hero]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedHeroId = btn.dataset.hero;
+            sound.beep(580, 0.06, 'sine', 0.06);
+            renderHeroGrid();
+          });
+        });
+      }
+
+      function startRace() {
+        sound.ensure();
+        sound.beep(520, 0.12, 'triangle', 0.08);
+        setTimeout(() => sound.beep(780, 0.18, 'triangle', 0.08), 110);
+        buildObstacles();
+        buildRoster();
+        raceClock = RACE_DURATION;
+        worldTime = 0;
+        camYawOffset = 0;
+        gameState = 'racing';
+        startOverlay.classList.add('hidden');
+        finishOverlay.classList.add('hidden');
+        showToast('Старт! Береги выносливость и лови слипстрим.');
+      }
+
+      function finishRace() {
+        gameState = 'finished';
+        const sorted = [...runners].sort((a, b) => {
+          if (a.finished && b.finished) return a.finishTime - b.finishTime;
+          if (a.finished) return -1;
+          if (b.finished) return 1;
+          return b.z - a.z;
+        });
+
+        const rank = sorted.findIndex(r => r.isPlayer) + 1;
+        const player = runners.find(r => r.isPlayer);
+
+        if (rank <= 3) {
+          finishBadge.textContent = `ПОДИУМ · ${rank}-е МЕСТО`;
+          finishBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black border-2 border-slate-900 bg-emerald-300 text-slate-900 mb-2';
+          finishTitle.textContent = rank === 1 ? 'Победа в Cursa dels Nassos!' : 'Ты в топ-3 Барселоны!';
+          finishSubtitle.textContent = '31 декабря пройдено — можно открывать 12 виноградин!';
+        } else {
+          finishBadge.textContent = `${rank}-е МЕСТО`;
+          finishBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black border-2 border-slate-900 bg-rose-300 text-slate-900 mb-2';
+          finishTitle.textContent = 'Пелотон оказался быстрее';
+          finishSubtitle.textContent = 'Не жми спринт вхолостую — выходи из-за спины соперников в слипстриме.';
+        }
+
+        podiumList.innerHTML = sorted.slice(0, 6).map((r, i) => {
+          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+          return `
+            <div class="flex items-center justify-between px-3 py-1.5 rounded-xl border-2 ${r.isPlayer ? 'bg-amber-200 border-slate-900' : 'bg-white border-slate-300'} text-xs sm:text-sm font-bold">
+              <div class="flex items-center gap-2">
+                <span class="w-6 text-center font-black">${medal}</span>
+                <span class="text-slate-900">${r.name}${r.featured ? ' ★' : ''}${r.isPlayer ? ' (ты)' : ''}</span>
+              </div>
+              <span class="text-slate-600">${Math.min(RACE_LENGTH, Math.max(0, Math.round(r.z)))} м</span>
+            </div>
+          `;
+        }).join('');
+
+        finishOverlay.classList.remove('hidden');
+      }
+
+      function updateRace(dt) {
+        worldTime += dt;
+        raceClock = Math.max(0, raceClock - dt);
+
+        if (toastTimer > 0) {
+          toastTimer -= dt;
+          if (toastTimer <= 0) toastBanner.style.opacity = '0';
+        }
+
+        const player = runners.find(r => r.isPlayer);
+
+        for (const r of runners) {
+          r.wavePhase += dt * r.waveFreq;
+          if (r.stumble > 0) r.stumble = Math.max(0, r.stumble - dt);
+
+          // Слипстрим за спиной другого бегуна
+          let drafting = false;
+          for (const o of runners) {
+            if (o === r) continue;
+            const dz = o.z - r.z;
+            if (dz > 2.2 && dz < 9.5 && Math.abs(o.x - r.x) < 2.2) {
+              drafting = true;
+              break;
+            }
+          }
+          r.drafting = drafting;
+
+          let targetVz = r.baseSpeed + Math.sin(r.wavePhase) * r.waveAmp;
+          let targetVx = 0;
+
+          if (r.isPlayer) {
+            const wantSprint = input.sprint && !r.exhausted && r.stamina > 3;
+            if (wantSprint) {
+              r.stamina = Math.max(0, r.stamina - r.staminaDrain * dt);
+              targetVz += 5.2;
+              if (r.stamina <= 0.5) {
+                r.exhausted = true;
+                showToast('Отдышка! Темп упал, жди восстановления.');
+                sound.beep(165, 0.22, 'sawtooth', 0.08);
+              }
+            } else {
+              const regen = drafting ? 24 : 15;
+              r.stamina = Math.min(100, r.stamina + regen * dt);
+              if (r.exhausted && r.stamina >= 42) r.exhausted = false;
+            }
+
+            if (r.exhausted) targetVz *= 0.68;
+            if (drafting) targetVz += 2.3;
+            if (input.up) targetVz += 2.0;
+            if (input.down) targetVz *= 0.55;
+            if (input.left) targetVx = -9.5;
+            if (input.right) targetVx = 9.5;
+          } else {
+            // Волны темпа и обходы препятствий у ботов
+            const waveBurst = Math.cos(r.wavePhase * 0.7) > 0.72 ? 2.4 : 0;
+            targetVz += waveBurst + (drafting ? 1.5 : 0);
+
+            for (const obs of obstacles) {
+              const dz = obs.z - r.z;
+              if (dz > 0 && dz < 10 && Math.abs(obs.x - r.x) < obs.r + 1.4) {
+                targetVx = r.x >= obs.x ? 7.5 : -7.5;
+              }
+            }
+
+            // Лёгкий резиновый баланс для 6 главных героев
+            if (r.featured && !r.finished) {
+              const gap = r.z - player.z;
+              if (gap > 42) targetVz -= 1.8;
+              if (gap < -45) targetVz += 1.9;
+            }
+          }
+
+          if (r.stumble > 0) targetVz *= 0.52;
+
+          r.vz += (targetVz - r.vz) * Math.min(1, dt * 4.5);
+          r.vx += (targetVx - r.vx) * Math.min(1, dt * 7.0);
+
+          r.z += r.vz * dt;
+          r.x = Math.max(-TRACK_HALF_WIDTH + 1.8, Math.min(TRACK_HALF_WIDTH - 1.8, r.x + r.vx * dt));
+
+          // Проверка барьеров и луж
+          for (const obs of obstacles) {
+            const dx = r.x - obs.x;
+            const dz = r.z - obs.z;
+            if (dx * dx + dz * dz < (obs.r + 0.9) * (obs.r + 0.9) && r.stumble <= 0) {
+              r.stumble = obs.kind === 'barrier' ? 0.65 : 0.42;
+              r.vz *= 0.6;
+              if (r.isPlayer) {
+                showToast(obs.kind === 'barrier' ? 'Удар об ограждение!' : 'Скользкая лужа!');
+                sound.beep(140, 0.2, 'sawtooth', 0.09);
+              }
+            }
+          }
+
+          if (!r.finished && r.z >= RACE_LENGTH) {
+            r.finished = true;
+            r.finishTime = RACE_DURATION - raceClock;
+          }
+
+          // Анимация бега
+          r.phase += dt * r.stride * (Math.max(0.35, r.vz / 16));
+          const swing = Math.sin(r.phase) * 0.78;
+          r.rig.leftLeg.rotation.x = swing;
+          r.rig.rightLeg.rotation.x = -swing;
+          r.rig.leftArm.rotation.x = -swing * 0.85;
+          r.rig.rightArm.rotation.x = swing * 0.85;
+          r.rig.root.position.set(r.x, Math.abs(Math.cos(r.phase)) * 0.22, r.z);
+          r.rig.root.rotation.y = Math.atan2(r.vx, Math.max(4, r.vz)) * 0.35;
+          if (r.rig.marker) r.rig.marker.rotation.y += dt * 3.2;
+        }
+
+        // Столкновения между бегунами
+        for (let i = 0; i < runners.length; i++) {
+          for (let j = i + 1; j < runners.length; j++) {
+            const a = runners[i];
+            const b = runners[j];
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            const minDist = 2.15;
+            const distSq = dx * dx + dz * dz;
+            if (distSq > 0.0001 && distSq < minDist * minDist) {
+              const dist = Math.sqrt(distSq);
+              const overlap = (minDist - dist) * 0.5;
+              const nx = dx / dist;
+              const nz = dz / dist;
+              const shareA = b.mass / (a.mass + b.mass);
+              const shareB = a.mass / (a.mass + b.mass);
+              a.x -= nx * overlap * shareA * 1.4;
+              b.x += nx * overlap * shareB * 1.4;
+              a.z -= nz * overlap * shareA * 0.6;
+              b.z += nz * overlap * shareB * 0.6;
+            }
+          }
+        }
+
+        // Камера погони с мышью
+        const camDist = 14.5;
+        const camHeight = 8.2;
+        const cx = player.x + Math.sin(camYawOffset) * camDist;
+        const cz = player.z - Math.cos(camYawOffset) * camDist;
+        camera.position.lerp(new THREE.Vector3(cx, camHeight, cz), Math.min(1, dt * 8));
+        camera.lookAt(player.x * 0.75, 2.5, player.z + 18);
+
+        sunLight.position.set(player.x + 35, 65, player.z + 30);
+        sunLight.target.position.set(player.x, 0, player.z + 25);
+
+        // HUD
+        const sorted = [...runners].sort((a, b) => b.z - a.z);
+        const rank = sorted.findIndex(r => r.isPlayer) + 1;
+        hudRank.textContent = `Место: ${rank} / ${runners.length}`;
+        hudDist.textContent = `${Math.min(RACE_LENGTH, Math.max(0, Math.round(player.z)))} / ${RACE_LENGTH} м`;
+        const secs = Math.ceil(raceClock);
+        hudTime.textContent = `00:${String(secs).padStart(2, '0')}`;
+        staminaBar.style.width = `${Math.round(player.stamina)}%`;
+        fatigueTag.style.opacity = player.exhausted ? '1' : '0';
+        draftTag.style.opacity = player.drafting ? '1' : '0';
+
+        if (player.finished || raceClock <= 0) finishRace();
+      }
+
+      // =========================================================================
+      // 7. ВВОД (КЛАВИАТУРА, КНОПКИ, ОБЗОР КАМЕРЫ)
+      // =========================================================================
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+        const k = e.key.toLowerCase();
+        if (k === 'arrowup' || k === 'w') input.up = true;
+        if (k === 'arrowdown' || k === 's') input.down = true;
+        if (k === 'arrowleft' || k === 'a') input.left = true;
+        if (k === 'arrowright' || k === 'd') input.right = true;
+        if (k === ' ' || k === 'shift') input.sprint = true;
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'arrowup' || k === 'w') input.up = false;
+        if (k === 'arrowdown' || k === 's') input.down = false;
+        if (k === 'arrowleft' || k === 'a') input.left = false;
+        if (k === 'arrowright' || k === 'd') input.right = false;
+        if (k === ' ' || k === 'shift') input.sprint = false;
+      });
+
+      function bindHold(id, key) {
+        const el = document.getElementById(id);
+        const on = (e) => { e.preventDefault(); el.classList.add('pressed'); input[key] = true; };
+        const off = () => { el.classList.remove('pressed'); input[key] = false; };
+        el.addEventListener('pointerdown', on);
+        el.addEventListener('pointerup', off);
+        el.addEventListener('pointerleave', off);
+        el.addEventListener('pointercancel', off);
+      }
+      bindHold('ctlUp', 'up');
+      bindHold('ctlDown', 'down');
+      bindHold('ctlLeft', 'left');
+      bindHold('ctlRight', 'right');
+      bindHold('ctlSprint', 'sprint');
+
+      mount.addEventListener('mousedown', (e) => { isDraggingCam = true; lastPointerX = e.clientX; });
+      window.addEventListener('mouseup', () => { isDraggingCam = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDraggingCam) return;
+        camYawOffset = Math.max(-0.65, Math.min(0.65, camYawOffset + (e.clientX - lastPointerX) * 0.006));
+        lastPointerX = e.clientX;
+      });
+
+      soundBtn.addEventListener('click', () => {
+        sound.muted = !sound.muted;
+        soundBtn.textContent = sound.muted ? '🔇' : '🔊';
+      });
+      startRaceBtn.addEventListener('click', startRace);
+      rematchBtn.addEventListener('click', startRace);
+      pickHeroBtn.addEventListener('click', () => {
+        finishOverlay.classList.add('hidden');
+        startOverlay.classList.remove('hidden');
+        gameState = 'menu';
+        renderHeroGrid();
+      });
+
+      // =========================================================================
+      // 8. ГЛАВНЫЙ ЦИКЛ
+      // =========================================================================
+      let prevTime = 0;
+      function animate(now) {
+        if (!prevTime) prevTime = now;
+        const dt = Math.min(0.05, (now - prevTime) / 1000);
+        prevTime = now;
+
+        if (gameState === 'racing') {
+          updateRace(dt);
+        } else if (gameState === 'menu' && runners.length) {
+          const p = runners.find(r => r.isPlayer) || runners[0];
+          camera.position.set(p.x + Math.sin(now * 0.0005) * 12, 7.5, p.z - 13);
+          camera.lookAt(p.x, 2.5, p.z + 10);
+        }
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      renderHeroGrid();
+      buildObstacles();
+      buildRoster();
+      window.addEventListener('load', () => {
+        resizeRenderer();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
